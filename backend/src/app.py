@@ -60,6 +60,11 @@ def workflow():
         "observation": contract.Observation.model_json_schema(),
         "parameters": contract.Parameters.model_json_schema(),
         "handoff_rule": decision.RULE, "handoff_route": "/api/runs/{run_id}/release/upholstery-station-allocation",
+        "ledger_route": {
+            "update": "PUT /api/runs/{run_id}/release/upholstery-station-allocation",
+            "readback": "GET /api/runs/{run_id}/release/upholstery-station-allocation/chairs/{chair_id}",
+            "cup_ml": 25,
+        },
     }
 
 

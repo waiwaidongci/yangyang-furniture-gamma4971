@@ -20,7 +20,7 @@ def process_one():
     failure = None
     try:
         parameters = Parameters.model_validate(job["parameters"])
-        result = algorithm.evaluate(dataset["rows"], parameters)
+        result = algorithm.evaluate(dataset["rows"], parameters, parameters.late_record_ids)
         records = result["records"]
         if not records or any(set(record) != set(records[0]) for record in records):
             raise ValueError("Calculation returned inconsistent output rows.")

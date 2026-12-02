@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from src.enums import Role, Verdict
 from src.security import current_user, require
+from src.schemas.runs import LedgerInput, LedgerView, ReadbackView
 from src.services import exports, reviews
 
 
@@ -52,3 +53,18 @@ def handoff_plan(
     _user=Depends(current_user),
 ):
     return exports.allocation(run_id, capacity)
+
+
+@router.put("/release/upholstery-station-allocation", response_model=LedgerView)
+def confirm_claims(run_id: UUID, data: LedgerInput, user=Depends(require(Role.ANALYST))):
+    return exports.update_ledger(run_id, data, user["id"])
+
+
+@router.get("/release/upholstery-station-allocation/chairs/{chair_id}", response_model=ReadbackView)
+def chair_readback(
+    run_id: UUID,
+    chair_id: str,
+    capacity: Annotated[int, Query(ge=0, le=500)] = 0,
+    _user=Depends(current_user),
+):
+    return exports.readback(run_id, chair_id, capacity)

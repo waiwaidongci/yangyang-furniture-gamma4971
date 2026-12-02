@@ -1,5 +1,5 @@
 """Input contract for 二手布面家具清洁耗量配给."""
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 SLUG = 'yangyang-furniture-gamma'
@@ -24,11 +24,39 @@ class Observation(BaseModel):
     queue_hours: float = Field(ge=0, le=72)
     used_ml: float = Field(ge=0, le=8000)
     observed: int = Field(ge=0, le=1)
+    censored: int = Field(0, ge=0, le=1)
+
+    @model_validator(mode="after")
+    def lower_bound_is_measured(self):
+        if self.censored and not self.observed:
+            raise ValueError("censored marks a measured lower bound and requires observed=1.")
+        if self.censored and self.used_ml <= 0:
+            raise ValueError("A censored trial row needs the positive volume it actually consumed.")
+        return self
 
 
 class Parameters(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False, strict=True)
-    reserve_quantile: float = Field(0.75, ge=0.55, le=0.9)
+    # The original single-multiplier tuning knob is kept for older clients.
+    reserve_quantile: float | None = Field(None, ge=0.55, le=0.9)
+    # Smallest-to-largest candidate multipliers tried per fabric.
+    portion_multipliers: list[float] = Field(
+        default_factory=lambda: [round(1.0 + 0.05 * index, 2) for index in range(21)],
+        min_length=1, max_length=40,
+    )
+    # Share of holdout chairs that must be known enough before a tier qualifies.
+    coverage_target: float = Field(0.9, ge=0.5, le=1.0)
+    # Measured records that arrived after the original calibration.  They are
+    # forced into the next holdout so the old tier is re-judged on unseen data.
+    late_record_ids: list[str] = Field(default_factory=list, max_length=500)
+
+    @model_validator(mode="after")
+    def ascending_candidates(self):
+        if any(value <= 0 for value in self.portion_multipliers):
+            raise ValueError("portion_multipliers must all be strictly positive.")
+        if any(later <= earlier for earlier, later in zip(self.portion_multipliers, self.portion_multipliers[1:])):
+            raise ValueError("portion_multipliers must be strictly ascending.")
+        return self
 
 
 def normalize(rows):
